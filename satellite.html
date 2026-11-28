@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Himawari-9 AHI Satellite GIS Viewer | NOAA / NASA GIBS</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <style>
+    :root {
+      --bg-panel: rgba(11, 17, 30, 0.88);
+      --bg-panel-solid: #0b111e;
+      --bg-card: rgba(20, 30, 50, 0.72);
+      --border-subtle: rgba(56, 189, 248, 0.24);
+      --border-strong: rgba(56, 189, 248, 0.5);
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.28);
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --success: #34d399;
+      --warning: #fbbf24;
+      --danger: #f87171;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #050810;
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      font-size: 13px;
+    }
+
+    #map {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: #050810;
+      z-index: 1;
+    }
+
+    /* Master Menu Toggle Pill */
+    #menu-toggle-btn {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 1100;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 14px;
+      border-radius: 999px;
+      background: rgba(11, 17, 30, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      font-weight: 600;
+      font-size: 12.5px;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      transition: all 0.2s ease;
+    }
+
+    #menu-toggle-btn:hover {
+      background: rgba(20, 34, 58, 0.96);
+      border-color: var(--accent);
+      box-shadow: 0 0 18px var(--accent-glow);
+    }
+
+    #menu-toggle-btn .kbd-hint {
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-secondary);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    /* HUD Containers */
+    .hud-element {
+      transition: opacity 0.28s ease, transform 0.28s ease, visibility 0.28s ease;
+    }
+
+    body.hud-hidden .hud-element {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    body.hud-hidden #brand-card {
+      transform: translateY(-16px);
+    }
+
+    body.hud-hidden #control-panel {
+      transform: translateX(24px);
+    }
+
+    body.hud-hidden #timeline-dock {
+      transform: translate(-50%, 24px);
+    }
+
+    body.hud-hidden #telemetry-bar {
+      transform: translateY(16px);
+    }
+
+    /* Top-Left Brand & Status Card */
+    #brand-card {
+      position: fixed;
+      top: 58px;
+      left: 14px;
+      z-index: 1000;
+      width: 310px;
+      background: var(--bg-panel);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 12px 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+
+    .brand-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brand-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.2px;
+    }
+
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 10px var(--success);
+      flex-shrink: 0;
+    }
+
+    .live-dot.fallback {
+      background: var(--warning);
+      box-shadow: 0 0 10px var(--warning);
+    }
+
+    .brand-sub {
+      margin-top: 4px;
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      line-height: 1.4;
+    }
+
+    .status-pill {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      font-size: 11px;
+    }
+
+    .status-pill strong {
+      color: var(--accent);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* Right Control Panel */
+    #control-panel {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 1000;
+      width: 325px;
+      max-height: calc(100vh - 135px);
+      overflow-y: auto;
+      background: var(--bg-panel);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+    }
+
+    #control-panel::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    #control-panel::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 999px;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 14px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      font-weight: 700;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--accent);
+    }
+
+    .collapse-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--text-secondary);
+      border-radius: 6px;
+      width: 24px;
+      height: 24px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 12px;
+      transition: all 0.15s ease;
+    }
+
+    .collapse-btn:hover {
+      color: var(--text-primary);
+      border-color: var(--accent);
+    }
+
+    .panel-body {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .panel-collapsed .panel-body {
+      display: none;
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Band Cards */
+    .band-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .band-btn {
+      width: 100%;
+      text-align: left;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: var(--bg-card);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .band-btn:hover {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: rgba(30, 45, 74, 0.85);
+    }
+
+    .band-btn.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.16);
+      box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.25);
+    }
+
+    .band-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: 12.5px;
+    }
+
+    .band-tag {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .band-desc {
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    /* Sliders & Toggles */
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .toggle-chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .chip-btn {
+      padding: 6px 10px;
+      border-radius: 7px;
+      background: var(--bg-card);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .chip-btn:hover {
+      color: var(--text-primary);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+
+    .chip-btn.active {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: var(--accent);
+      color: var(--text-primary);
+    }
+
+    select, input[type="date"] {
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      color: var(--text-primary);
+      border-radius: 7px;
+      padding: 5px 8px;
+      font-size: 12px;
+      font-family: inherit;
+      outline: none;
+    }
+
+    select:focus, input[type="date"]:focus {
+      border-color: var(--accent);
+    }
+
+    /* Sector Quick Jumps */
+    .sector-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .sector-btn {
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: var(--bg-card);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      color: var(--text-primary);
+      font-size: 11.5px;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s ease;
+    }
+
+    .sector-btn:hover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.14);
+    }
+
+    /* Bottom Temporal Timeline Dock */
+    #timeline-dock {
+      position: fixed;
+      bottom: 38px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      width: min(760px, calc(100vw - 28px));
+      background: var(--bg-panel);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+    }
+
+    .timeline-body {
+      padding: 10px 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    #timeline-dock.panel-collapsed .timeline-body {
+      display: none;
+    }
+
+    .time-controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .btn-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .t-btn {
+      padding: 5px 10px;
+      border-radius: 7px;
+      background: var(--bg-card);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      color: var(--text-primary);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .t-btn:hover:not(:disabled) {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.18);
+    }
+
+    .t-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .t-btn.primary {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent);
+      color: #e0f2fe;
+    }
+
+    .timestamp-readout {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      background: rgba(15, 23, 42, 0.85);
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(56, 189, 248, 0.28);
+    }
+
+    .age-badge {
+      font-size: 11px;
+      color: var(--success);
+      font-weight: 600;
+    }
+
+    /* Scrubber Track */
+    .scrubber-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #time-scrubber {
+      flex: 1;
+    }
+
+    .scrubber-bounds {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Bottom Telemetry Footer */
+    #telemetry-bar {
+      position: fixed;
+      bottom: 8px;
+      left: 14px;
+      right: 14px;
+      z-index: 999;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 12px;
+      border-radius: 8px;
+      background: rgba(11, 17, 30, 0.82);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Graticule Labels */
+    .graticule-label {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      color: rgba(186, 230, 253, 0.85);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      font-weight: 600;
+      text-shadow: 0 1px 3px #000, 0 0 6px #000;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    .graticule-label.special {
+      color: #fde047;
+    }
+
+    /* Toast Banner */
+    #toast-banner {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-80px);
+      z-index: 1200;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid var(--warning);
+      color: #fef3c7;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6);
+      transition: transform 0.25s ease;
+      pointer-events: none;
+    }
+
+    #toast-banner.show {
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Leaflet Zoom Control Styling */
+    .leaflet-control-zoom {
+      border: 1px solid var(--border-subtle) !important;
+      border-radius: 10px !important;
+      overflow: hidden;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5) !important;
+    }
+
+    .leaflet-control-zoom a {
+      background: var(--bg-panel-solid) !important;
+      color: var(--text-primary) !important;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16) !important;
+    }
+
+    .leaflet-control-zoom a:hover {
+      background: #1e293b !important;
+      color: var(--accent) !important;
+    }
+
+    .leaflet-control-attribution {
+      background: rgba(11, 17, 30, 0.75) !important;
+      color: var(--text-muted) !important;
+      font-size: 10px !important;
+    }
+
+    .leaflet-control-attribution a {
+      color: var(--text-secondary) !important;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Map Canvas -->
+  <div id="map"></div>
+
+  <!-- Non-blocking Notification Toast -->
+  <div id="toast-banner"></div>
+
+  <!-- Master Menu Hide/Show Button -->
+  <button id="menu-toggle-btn" title="Toggle HUD Visibility (Shortcut: H or M)">
+    <span id="menu-toggle-icon">☰</span>
+    <span id="menu-toggle-text">Hide Menu</span>
+    <span class="kbd-hint">H</span>
+  </button>
+
+  <!-- Brand & Satellite Status Card -->
+  <div id="brand-card" class="hud-element">
+    <div class="brand-header">
+      <div class="brand-title">
+        <span id="status-dot" class="live-dot"></span>
+        <span>HIMAWARI-9 AHI GIS</span>
+      </div>
+      <span style="font-size:10.5px; color:var(--text-secondary);">140.7°E GEO</span>
+    </div>
+    <div class="brand-sub">
+      NOAA / NASA GIBS WMTS Near-Real-Time Feed (Strictly capped at &le; 1 hour ago)
+    </div>
+    <div class="status-pill">
+      <span>Active Slice:</span>
+      <strong id="active-slice-badge">Initializing...</strong>
+    </div>
+  </div>
+
+  <!-- Right Spectral & Grid Control Panel -->
+  <aside id="control-panel" class="hud-element">
+    <div class="panel-header">
+      <span>Spectral &amp; GIS Layers</span>
+      <button class="collapse-btn" data-target="control-panel" title="Collapse/Expand Panel">−</button>
+    </div>
+    <div class="panel-body">
+      <!-- Spectral Bands -->
+      <div>
+        <div class="section-label">
+          <span>AHI Spectral Band</span>
+          <span id="band-zoom-cap" style="color:var(--accent);">Max Z6</span>
+        </div>
+        <div class="band-grid" id="band-list">
+          <button class="band-btn active" data-band="Himawari_AHI_Band13_Clean_Infrared" data-matrix="GoogleMapsCompatible_Level6" data-maxzoom="6" data-ext="png">
+            <div class="band-top">
+              <span>Band 13 · Clean Infrared</span>
+              <span class="band-tag">10.4 µm · 2km</span>
+            </div>
+            <div class="band-desc">24/7 cloud-top brightness temp &amp; cyclone structure</div>
+          </button>
+
+          <button class="band-btn" data-band="Himawari_AHI_Band3_Red_Visible_1km" data-matrix="GoogleMapsCompatible_Level7" data-maxzoom="7" data-ext="jpg">
+            <div class="band-top">
+              <span>Band 3 · Red Visible</span>
+              <span class="band-tag">0.64 µm · 1km</span>
+            </div>
+            <div class="band-desc">High-res daytime cloud albedo &amp; surface detail</div>
+          </button>
+
+          <button class="band-btn" data-band="Himawari_AHI_Band8_Upper_Water_Vapor" data-matrix="GoogleMapsCompatible_Level6" data-maxzoom="6" data-ext="png">
+            <div class="band-top">
+              <span>Band 8 · Upper Water Vapor</span>
+              <span class="band-tag">6.2 µm · 2km</span>
+            </div>
+            <div class="band-desc">Upper-tropospheric moisture &amp; jet stream dynamics</div>
+          </button>
+
+          <button class="band-btn" data-band="Himawari_AHI_Band14_Longwave_Infrared" data-matrix="GoogleMapsCompatible_Level6" data-maxzoom="6" data-ext="png">
+            <div class="band-top">
+              <span>Band 14 · Longwave IR</span>
+              <span class="band-tag">11.2 µm · 2km</span>
+            </div>
+            <div class="band-desc">Thermal infrared window &amp; convective cloud tops</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Layer Opacity -->
+      <div>
+        <div class="section-label">
+          <span>Satellite Opacity</span>
+          <span id="opacity-val">88%</span>
+        </div>
+        <input type="range" id="opacity-slider" min="15" max="100" value="88" />
+      </div>
+
+      <!-- GIS Overlays & Graticule Grid -->
+      <div>
+        <div class="section-label">
+          <span>GIS Overlays &amp; Graticule</span>
+          <span style="font-size:10px; color:var(--text-muted);">Key: G</span>
+        </div>
+        <div class="toggle-chip-row" style="margin-bottom:8px;">
+          <button id="toggle-grid-btn" class="chip-btn active">🌐 Lat/Lon Grid: ON</button>
+          <button id="toggle-coast-btn" class="chip-btn active">🗺️ Coastlines: ON</button>
+        </div>
+        <div class="control-row">
+          <span style="font-size:11.5px; color:var(--text-secondary);">Grid Spacing:</span>
+          <select id="grid-interval-select">
+            <option value="auto" selected>Auto (Zoom-Adaptive)</option>
+            <option value="20">20° Intervals</option>
+            <option value="10">10° Intervals</option>
+            <option value="5">5° Intervals</option>
+            <option value="2">2° Intervals</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Sector Presets -->
+      <div>
+        <div class="section-label">
+          <span>Regional Sector Presets</span>
+        </div>
+        <div class="sector-grid">
+          <button class="sector-btn" data-lat="0" data-lon="140.7" data-zoom="3">🌏 Full Disk (140.7°E)</button>
+          <button class="sector-btn" data-lat="22.3" data-lon="114.2" data-zoom="6">🇭🇰 Hong Kong / SCS</button>
+          <button class="sector-btn" data-lat="36.2" data-lon="138.2" data-zoom="5">🇯🇵 Japan Archipelago</button>
+          <button class="sector-btn" data-lat="14.5" data-lon="124.0" data-zoom="5">🇵🇭 Philippine Sea</button>
+          <button class="sector-btn" data-lat="1.3" data-lon="115.0" data-zoom="5">🌴 Maritime SE Asia</button>
+          <button class="sector-btn" data-lat="-25.0" data-lon="134.0" data-zoom="4">🇦🇺 Australia</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom Temporal Control Dock (Capped at 1 Hour Ago) -->
+  <section id="timeline-dock" class="hud-element">
+    <div class="panel-header">
+      <span>Temporal Orbit Control (10-Min Scans · Max Ceiling: 1 Hour Ago)</span>
+      <button class="collapse-btn" data-target="timeline-dock" title="Collapse/Expand Timeline">−</button>
+    </div>
+    <div class="timeline-body">
+      <div class="time-controls-row">
+        <div class="btn-group">
+          <button id="step-back-btn" class="t-btn" title="Step Backward 10 Minutes">◀ -10m</button>
+          <button id="play-loop-btn" class="t-btn" title="Play/Pause 3-Hour Orbit Loop">▶ Play</button>
+          <button id="step-fwd-btn" class="t-btn" title="Step Forward 10 Minutes (Capped at 1h ago)">+10m ▶</button>
+          <button id="snap-1h-btn" class="t-btn primary" title="Jump to Latest Allowed Scan (1 Hour Ago)">⏱ 1h Ago Ceiling</button>
+        </div>
+
+        <div class="btn-group">
+          <input type="date" id="utc-date-picker" title="Select UTC Date" />
+          <select id="utc-slot-select" title="Select 10-Minute UTC Scan Slot"></select>
+        </div>
+      </div>
+
+      <div class="scrubber-wrap">
+        <input type="range" id="time-scrubber" min="0" max="18" value="18" step="1" />
+        <span class="timestamp-readout" id="utc-readout">--:-- UTC</span>
+        <span class="age-badge" id="age-readout">-60m</span>
+      </div>
+
+      <div class="scrubber-bounds">
+        <span id="bound-start-label">-4h 00m</span>
+        <span>Strictly capped at 1 hour before current UTC time</span>
+        <span id="bound-end-label">-1h 00m (Latest)</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bottom Telemetry Bar -->
+  <footer id="telemetry-bar" class="hud-element">
+    <span id="cursor-coords">LAT: 0.00° | LON: 140.70°E</span>
+    <span id="zoom-readout">ZOOM: 3 | EPSG:3857 WMTS</span>
+    <span>SOURCE: NASA GIBS / JMA HIMAWARI-9</span>
+  </footer>
+
+  <script>
+    (function () {
+      const TEN_MIN_MS = 10 * 60 * 1000;
+      const ONE_HOUR_MS = 60 * 60 * 1000;
+      const WINDOW_STEPS = 18; // 18 * 10m = 3 hours window ending at 1h ago
+
+      // Compute strict 1-hour-ago ceiling floored to nearest 10-minute UTC boundary
+      function getOneHourAgoCeilingMs() {
+        const raw = Date.now() - ONE_HOUR_MS;
+        return Math.floor(raw / TEN_MIN_MS) * TEN_MIN_MS;
+      }
+
+      function clampTimestampMs(ms) {
+        const ceiling = getOneHourAgoCeilingMs();
+        return Math.min(Math.floor(ms / TEN_MIN_MS) * TEN_MIN_MS, ceiling);
+      }
+
+      function formatGibsIsoUtc(ms) {
+        const d = new Date(ms);
+        const yyyy = d.getUTCFullYear();
+        const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+        const dd = String(d.getUTCDate()).padStart(2, '0');
+        const hh = String(d.getUTCHours()).padStart(2, '0');
+        const min = String(d.getUTCMinutes()).padStart(2, '0');
+        return `${yyyy}-${mm}-${dd}T${hh}:${min}:00Z`;
+      }
+
+      function formatDateInputUtc(ms) {
+        return formatGibsIsoUtc(ms).slice(0, 10);
+      }
+
+      function formatTimeSlotUtc(ms) {
+        return formatGibsIsoUtc(ms).slice(11, 16);
+      }
+
+      // Application State
+      let ceilingMs = getOneHourAgoCeilingMs();
+      let selectedMs = ceilingMs;
+      let activeBand = {
+        id: 'Himawari_AHI_Band13_Clean_Infrared',
+        matrix: 'GoogleMapsCompatible_Level6',
+        maxNativeZoom: 6,
+        ext: 'png'
+      };
+      let layerOpacity = 0.88;
+      let showGrid = true;
+      let showCoast = true;
+      let gridIntervalMode = 'auto';
+      let playTimer = null;
+      let himawariLayer = null;
+      let coastLayer = null;
+      let graticuleGroup = null;
+      let useDefaultTimeFallback = false;
+
+      // Initialize Leaflet Map centered on Himawari-9 Nadir (140.7°E)
+      const map = L.map('map', {
+        center: [5.0, 132.0],
+        zoom: 3,
+        minZoom: 2,
+        maxZoom: 10,
+        zoomControl: false,
+        worldCopyJump: false
+      });
+
+      L.control.zoom({ position: 'bottomleft' }).addTo(map);
+
+      // Dark Cartographic Base Layer (CartoDB Dark Matter No Labels)
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; OpenStreetMap &copy; CARTO | Imagery: NASA GIBS / JMA Himawari-9',
+        subdomains: 'abcd',
+        maxZoom: 18
+      }).addTo(map);
+
+      // NASA GIBS Reference Coastlines & Borders Overlay
+      function buildCoastOverlay() {
+        return L.tileLayer(
+          'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Coastlines_15m/default/GoogleMapsCompatible_Level13/{z}/{y}/{x}.png',
+          {
+            maxNativeZoom: 13,
+            maxZoom: 10,
+            opacity: 0.72,
+            zIndex: 450
+          }
+        );
+      }
+
+      coastLayer = buildCoastOverlay().addTo(map);
+
+      // Build NASA GIBS Himawari-9 WMTS Tile URL
+      function buildGibsTileUrl(band, timeIso) {
+        const timeSegment = useDefaultTimeFallback ? 'default' : timeIso;
+        return `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${band.id}/default/${timeSegment}/${band.matrix}/{z}/{y}/{x}.${band.ext}`;
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toast-banner');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(el._hideTimer);
+        el._hideTimer = setTimeout(() => el.classList.remove('show'), 4200);
+      }
+
+      // Probe central Himawari disk tile (z=2, y=1, x=3) so broken/un-ingested timestamps auto-recover
+      function probeAndMountHimawariLayer(targetMs, attempt = 0) {
+        const iso = formatGibsIsoUtc(targetMs);
+        const testUrl = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${activeBand.id}/default/${iso}/${activeBand.matrix}/2/1/3.${activeBand.ext}`;
+
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+
+        img.onload = function () {
+          useDefaultTimeFallback = false;
+          selectedMs = targetMs;
+          mountTileLayer(iso);
+          updateStatusIndicator(true, iso);
+          syncTimeUI();
+        };
+
+        img.onerror = function () {
+          // Step back 10 minutes up to 6 times (1 extra hour) before falling back to GIBS 'default'
+          if (attempt < 6) {
+            const olderMs = targetMs - TEN_MIN_MS;
+            probeAndMountHimawariLayer(olderMs, attempt + 1);
+          } else {
+            useDefaultTimeFallback = true;
+            mountTileLayer('default');
+            updateStatusIndicator(false, 'Latest GIBS Archive');
+            showToast('Requested UTC timestamp not yet on GIBS; displaying latest available GIBS archive scan.');
+          }
+        };
+
+        img.src = testUrl;
+      }
+
+      function mountTileLayer(isoLabel) {
+        if (himawariLayer) {
+          map.removeLayer(himawariLayer);
+        }
+        const url = buildGibsTileUrl(activeBand, isoLabel);
+        himawariLayer = L.tileLayer(url, {
+          maxNativeZoom: activeBand.maxNativeZoom,
+          maxZoom: 10,
+          opacity: layerOpacity,
+          zIndex: 300,
+          crossOrigin: true
+        });
+        himawariLayer.addTo(map);
+      }
+
+      function updateStatusIndicator(isExact, label) {
+        const dot = document.getElementById('status-dot');
+        const badge = document.getElementById('active-slice-badge');
+        dot.classList.toggle('fallback', !isExact);
+        badge.textContent = label;
+      }
+
+      // Latitude & Longitude Graticule Overlay
+      graticuleGroup = L.layerGroup().addTo(map);
+
+      function getGraticuleStep() {
+        if (gridIntervalMode !== 'auto') return Number(gridIntervalMode);
+        const z = map.getZoom();
+        if (z <= 2) return 20;
+        if (z <= 4) return 10;
+        if (z <= 6) return 5;
+        return 2;
+      }
+
+      function renderGraticule() {
+        graticuleGroup.clearLayers();
+        if (!showGrid) return;
+
+        const step = getGraticuleStep();
+        const bounds = map.getBounds();
+        const south = Math.max(-85, Math.floor(bounds.getSouth() / step) * step - step);
+        const north = Math.min(85, Math.ceil(bounds.getNorth() / step) * step + step);
+        const west = Math.floor(bounds.getWest() / step) * step - step;
+        const east = Math.ceil(bounds.getEast() / step) * step + step;
+
+        const labelLon = Math.min(Math.max(bounds.getWest() + (bounds.getEast() - bounds.getWest()) * 0.04, -175), 175);
+        const labelLat = Math.min(Math.max(bounds.getSouth() + (bounds.getNorth() - bounds.getSouth()) * 0.06, -80), 80);
+
+        // Parallels (Latitude)
+        for (let lat = south; lat <= north; lat += step) {
+          const isEquator = lat === 0;
+          L.polyline([[lat, west], [lat, east]], {
+            color: isEquator ? 'rgba(253, 224, 71, 0.55)' : 'rgba(56, 189, 248, 0.28)',
+            weight: isEquator ? 1.4 : 0.9,
+            dashArray: isEquator ? null : '4, 4',
+            interactive: false
+          }).addTo(graticuleGroup);
+
+          const latText = lat === 0 ? '0° EQ' : `${Math.abs(lat)}°${lat > 0 ? 'N' : 'S'}`;
+          L.marker([lat, labelLon], {
+            interactive: false,
+            icon: L.divIcon({
+              className: `graticule-label ${isEquator ? 'special' : ''}`,
+              html: latText,
+              iconSize: [54, 14],
+              iconAnchor: [0, 7]
+            })
+          }).addTo(graticuleGroup);
+        }
+
+        // Tropics (23.5°N / 23.5°S) when zoomed out
+        if (step >= 5) {
+          [-23.436, 23.436].forEach((tLat) => {
+            if (tLat >= south && tLat <= north) {
+              L.polyline([[tLat, west], [tLat, east]], {
+                color: 'rgba(251, 191, 36, 0.32)',
+                weight: 0.9,
+                dashArray: '2, 6',
+                interactive: false
+              }).addTo(graticuleGroup);
+            }
+          });
+        }
+
+        // Meridians (Longitude)
+        for (let lon = west; lon <= east; lon += step) {
+          const normLon = ((lon + 540) % 360) - 180;
+          const isIdl = Math.abs(normLon) === 180;
+          L.polyline([[south, lon], [north, lon]], {
+            color: isIdl ? 'rgba(253, 224, 71, 0.55)' : 'rgba(56, 189, 248, 0.28)',
+            weight: isIdl ? 1.4 : 0.9,
+            dashArray: isIdl ? null : '4, 4',
+            interactive: false
+          }).addTo(graticuleGroup);
+
+          const lonText = normLon === 0 ? '0°' : Math.abs(normLon) === 180 ? '180° IDL' : `${Math.abs(normLon)}°${normLon > 0 ? 'E' : 'W'}`;
+          L.marker([labelLat, lon], {
+            interactive: false,
+            icon: L.divIcon({
+              className: `graticule-label ${isIdl ? 'special' : ''}`,
+              html: lonText,
+              iconSize: [58, 14],
+              iconAnchor: [16, 0]
+            })
+          }).addTo(graticuleGroup);
+        }
+
+        // Himawari-9 Sub-Satellite Nadir Meridian (140.7°E)
+        if (140.7 >= west && 140.7 <= east) {
+          L.polyline([[south, 140.7], [north, 140.7]], {
+            color: 'rgba(52, 211, 153, 0.45)',
+            weight: 1.2,
+            dashArray: '6, 4',
+            interactive: false
+          }).addTo(graticuleGroup);
+        }
+      }
+
+      map.on('moveend zoomend', () => {
+        renderGraticule();
+        document.getElementById('zoom-readout').textContent = `ZOOM: ${map.getZoom()} | EPSG:3857 WMTS`;
+      });
+
+      map.on('mousemove', (e) => {
+        const lat = e.latlng.lat;
+        const lon = ((e.latlng.lng + 540) % 360) - 180;
+        const latStr = `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}`;
+        const lonStr = `${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
+        document.getElementById('cursor-coords').textContent = `LAT: ${latStr} | LON: ${lonStr}`;
+      });
+
+      // Populate 10-minute UTC Slot Dropdown (disabling any slot newer than 1 hour ago)
+      function populateSlotSelect() {
+        const select = document.getElementById('utc-slot-select');
+        const datePicker = document.getElementById('utc-date-picker');
+        ceilingMs = getOneHourAgoCeilingMs();
+
+        const maxDateStr = formatDateInputUtc(ceilingMs);
+        datePicker.max = maxDateStr;
+        if (!datePicker.value || datePicker.value > maxDateStr) {
+          datePicker.value = formatDateInputUtc(selectedMs);
+        }
+
+        const chosenDate = datePicker.value;
+        select.innerHTML = '';
+
+        for (let h = 0; h < 24; h++) {
+          for (let m = 0; m < 60; m += 10) {
+            const hh = String(h).padStart(2, '0');
+            const mm = String(m).padStart(2, '0');
+            const slotIso = `${chosenDate}T${hh}:${mm}:00Z`;
+            const slotMs = Date.parse(slotIso);
+
+            const opt = document.createElement('option');
+            opt.value = `${hh}:${mm}`;
+            opt.textContent = `${hh}:${mm} UTC`;
+
+            if (slotMs > ceilingMs) {
+              opt.disabled = true;
+              opt.textContent += ' (Locked <1h)';
+            }
+            select.appendChild(opt);
+          }
+        }
+
+        select.value = formatTimeSlotUtc(selectedMs);
+      }
+
+      function syncTimeUI() {
+        ceilingMs = getOneHourAgoCeilingMs();
+        selectedMs = clampTimestampMs(selectedMs);
+
+        const datePicker = document.getElementById('utc-date-picker');
+        datePicker.value = formatDateInputUtc(selectedMs);
+        populateSlotSelect();
+
+        const scrubber = document.getElementById('time-scrubber');
+        const windowStartMs = ceilingMs - WINDOW_STEPS * TEN_MIN_MS;
+        const stepIndex = Math.max(0, Math.min(WINDOW_STEPS, Math.round((selectedMs - windowStartMs) / TEN_MIN_MS)));
+        scrubber.value = stepIndex;
+
+        document.getElementById('utc-readout').textContent = `${formatDateInputUtc(selectedMs)} ${formatTimeSlotUtc(selectedMs)} UTC`;
+
+        const minsAgo = Math.round((Date.now() - selectedMs) / 60000);
+        const hrs = Math.floor(minsAgo / 60);
+        const mins = minsAgo % 60;
+        document.getElementById('age-readout').textContent = hrs > 0 ? `-${hrs}h ${mins}m` : `-${mins}m`;
+
+        document.getElementById('step-fwd-btn').disabled = selectedMs >= ceilingMs;
+      }
+
+      function setTimestamp(newMs) {
+        const clamped = clampTimestampMs(newMs);
+        if (newMs > getOneHourAgoCeilingMs()) {
+          showToast('Data is strictly capped at 1 hour ago.');
+        }
+        selectedMs = clamped;
+        syncTimeUI();
+        probeAndMountHimawariLayer(selectedMs);
+      }
+
+      // Event Bindings: Menu Hide/Show
+      const menuBtn = document.getElementById('menu-toggle-btn');
+      const menuBtnText = document.getElementById('menu-toggle-text');
+      const menuBtnIcon = document.getElementById('menu-toggle-icon');
+
+      function toggleMasterMenu() {
+        const hidden = document.body.classList.toggle('hud-hidden');
+        menuBtnText.textContent = hidden ? 'Show Menu' : 'Hide Menu';
+        menuBtnIcon.textContent = hidden ? '👁️' : '☰';
+      }
+
+      menuBtn.addEventListener('click', toggleMasterMenu);
+
+      // Individual Panel Collapsing
+      document.querySelectorAll('.collapse-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = document.getElementById(btn.dataset.target);
+          const collapsed = target.classList.toggle('panel-collapsed');
+          btn.textContent = collapsed ? '+' : '−';
+        });
+      });
+
+      // Spectral Band Switching
+      document.querySelectorAll('.band-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.band-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          activeBand = {
+            id: btn.dataset.band,
+            matrix: btn.dataset.matrix,
+            maxNativeZoom: Number(btn.dataset.maxzoom),
+            ext: btn.dataset.ext
+          };
+          document.getElementById('band-zoom-cap').textContent = `Max Z${activeBand.maxNativeZoom}`;
+          probeAndMountHimawariLayer(selectedMs);
+        });
+      });
+
+      // Opacity Slider
+      document.getElementById('opacity-slider').addEventListener('input', (e) => {
+        layerOpacity = Number(e.target.value) / 100;
+        document.getElementById('opacity-val').textContent = `${e.target.value}%`;
+        if (himawariLayer) himawariLayer.setOpacity(layerOpacity);
+      });
+
+      // Grid & Coastline Toggles
+      const gridBtn = document.getElementById('toggle-grid-btn');
+      function toggleGrid() {
+        showGrid = !showGrid;
+        gridBtn.classList.toggle('active', showGrid);
+        gridBtn.textContent = `🌐 Lat/Lon Grid: ${showGrid ? 'ON' : 'OFF'}`;
+        renderGraticule();
+      }
+      gridBtn.addEventListener('click', toggleGrid);
+
+      const coastBtn = document.getElementById('toggle-coast-btn');
+      coastBtn.addEventListener('click', () => {
+        showCoast = !showCoast;
+        coastBtn.classList.toggle('active', showCoast);
+        coastBtn.textContent = `🗺️ Coastlines: ${showCoast ? 'ON' : 'OFF'}`;
+        if (showCoast) {
+          coastLayer.addTo(map);
+        } else {
+          map.removeLayer(coastLayer);
+        }
+      });
+
+      document.getElementById('grid-interval-select').addEventListener('change', (e) => {
+        gridIntervalMode = e.target.value;
+        renderGraticule();
+      });
+
+      // Sector Quick Jumps
+      document.querySelectorAll('.sector-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          map.flyTo([Number(btn.dataset.lat), Number(btn.dataset.lon)], Number(btn.dataset.zoom), {
+            duration: 1.1
+          });
+        });
+      });
+
+      // Temporal Controls
+      document.getElementById('step-back-btn').addEventListener('click', () => {
+        setTimestamp(selectedMs - TEN_MIN_MS);
+      });
+
+      document.getElementById('step-fwd-btn').addEventListener('click', () => {
+        setTimestamp(selectedMs + TEN_MIN_MS);
+      });
+
+      document.getElementById('snap-1h-btn').addEventListener('click', () => {
+        setTimestamp(getOneHourAgoCeilingMs());
+      });
+
+      document.getElementById('utc-date-picker').addEventListener('change', (e) => {
+        const timePart = document.getElementById('utc-slot-select').value || '00:00';
+        const candidate = Date.parse(`${e.target.value}T${timePart}:00Z`);
+        if (!Number.isNaN(candidate)) {
+          setTimestamp(candidate);
+        }
+      });
+
+      document.getElementById('utc-slot-select').addEventListener('change', (e) => {
+        const datePart = document.getElementById('utc-date-picker').value;
+        const candidate = Date.parse(`${datePart}T${e.target.value}:00Z`);
+        if (!Number.isNaN(candidate)) {
+          setTimestamp(candidate);
+        }
+      });
+
+      document.getElementById('time-scrubber').addEventListener('input', (e) => {
+        const idx = Number(e.target.value);
+        const windowStartMs = getOneHourAgoCeilingMs() - WINDOW_STEPS * TEN_MIN_MS;
+        setTimestamp(windowStartMs + idx * TEN_MIN_MS);
+      });
+
+      // Animated Playback Loop (Strictly bounded up to 1 hour ago)
+      const playBtn = document.getElementById('play-loop-btn');
+      playBtn.addEventListener('click', () => {
+        if (playTimer) {
+          clearInterval(playTimer);
+          playTimer = null;
+          playBtn.textContent = '▶ Play';
+          return;
+        }
+        playBtn.textContent = '⏸ Pause';
+        playTimer = setInterval(() => {
+          const ceil = getOneHourAgoCeilingMs();
+          const start = ceil - WINDOW_STEPS * TEN_MIN_MS;
+          let next = selectedMs + TEN_MIN_MS;
+          if (next > ceil) next = start;
+          setTimestamp(next);
+        }, 1400);
+      });
+
+      // Keyboard Shortcuts (H/M for Menu, G for Grid, Left/Right Arrows for Time)
+      document.addEventListener('keydown', (e) => {
+        if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+        const key = e.key.toLowerCase();
+        if (key === 'h' || key === 'm') {
+          toggleMasterMenu();
+        } else if (key === 'g') {
+          toggleGrid();
+        } else if (e.key === 'ArrowLeft') {
+          setTimestamp(selectedMs - TEN_MIN_MS);
+        } else if (e.key === 'ArrowRight') {
+          setTimestamp(selectedMs + TEN_MIN_MS);
+        }
+      });
+
+      // Initial Boot
+      syncTimeUI();
+      renderGraticule();
+      probeAndMountHimawariLayer(selectedMs);
+    })();
+  </script>
+</body>
+</html>
