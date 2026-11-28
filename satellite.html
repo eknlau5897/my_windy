@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Himawari-9 AHI Satellite GIS Viewer | NOAA / NASA GIBS</title>
+  <title>Himawari-9 AHI Satellite GIS Viewer | OSM &amp; NASA GIBS</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <style>
@@ -33,7 +33,7 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #050810;
+      background: #0b1320;
       color: var(--text-primary);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
       font-size: 13px;
@@ -44,7 +44,7 @@
       inset: 0;
       width: 100%;
       height: 100%;
-      background: #050810;
+      background: #0b1320;
       z-index: 1;
     }
 
@@ -520,7 +520,7 @@
       justify-content: space-between;
       padding: 4px 12px;
       border-radius: 8px;
-      background: rgba(11, 17, 30, 0.82);
+      background: rgba(11, 17, 30, 0.85);
       border: 1px solid rgba(148, 163, 184, 0.14);
       font-size: 11px;
       color: var(--text-secondary);
@@ -532,11 +532,11 @@
       background: transparent !important;
       border: none !important;
       box-shadow: none !important;
-      color: rgba(186, 230, 253, 0.85);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #ffffff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 10px;
-      font-weight: 600;
-      text-shadow: 0 1px 3px #000, 0 0 6px #000;
+      font-weight: 700;
+      text-shadow: 0 1px 3px #000, 0 0 6px #000, 0 0 8px #000;
       white-space: nowrap;
       pointer-events: none;
     }
@@ -587,7 +587,7 @@
     }
 
     .leaflet-control-attribution {
-      background: rgba(11, 17, 30, 0.75) !important;
+      background: rgba(11, 17, 30, 0.8) !important;
       color: var(--text-muted) !important;
       font-size: 10px !important;
     }
@@ -622,7 +622,7 @@
       <span style="font-size:10.5px; color:var(--text-secondary);">140.7°E GEO</span>
     </div>
     <div class="brand-sub">
-      NOAA / NASA GIBS WMTS Near-Real-Time Feed (Strictly capped at &le; 1 hour ago)
+      OpenStreetMap Base + NASA GIBS WMTS (Strictly capped at &le; 1 hour ago)
     </div>
     <div class="status-pill">
       <span>Active Slice:</span>
@@ -682,9 +682,9 @@
       <div>
         <div class="section-label">
           <span>Satellite Opacity</span>
-          <span id="opacity-val">88%</span>
+          <span id="opacity-val">82%</span>
         </div>
-        <input type="range" id="opacity-slider" min="15" max="100" value="88" />
+        <input type="range" id="opacity-slider" min="15" max="100" value="82" />
       </div>
 
       <!-- GIS Overlays & Graticule Grid -->
@@ -695,7 +695,7 @@
         </div>
         <div class="toggle-chip-row" style="margin-bottom:8px;">
           <button id="toggle-grid-btn" class="chip-btn active">🌐 Lat/Lon Grid: ON</button>
-          <button id="toggle-coast-btn" class="chip-btn active">🗺️ Coastlines: ON</button>
+          <button id="toggle-coast-btn" class="chip-btn">🗺️ GIBS Coastlines: OFF</button>
         </div>
         <div class="control-row">
           <span style="font-size:11.5px; color:var(--text-secondary);">Grid Spacing:</span>
@@ -764,8 +764,8 @@
   <!-- Bottom Telemetry Bar -->
   <footer id="telemetry-bar" class="hud-element">
     <span id="cursor-coords">LAT: 0.00° | LON: 140.70°E</span>
-    <span id="zoom-readout">ZOOM: 3 | EPSG:3857 WMTS</span>
-    <span>SOURCE: NASA GIBS / JMA HIMAWARI-9</span>
+    <span id="zoom-readout">ZOOM: 3 | BASE: OSM | EPSG:3857 WMTS</span>
+    <span>BASE: OPENSTREETMAP · IMAGERY: NASA GIBS</span>
   </footer>
 
   <script>
@@ -774,7 +774,6 @@
       const ONE_HOUR_MS = 60 * 60 * 1000;
       const WINDOW_STEPS = 18; // 18 * 10m = 3 hours window ending at 1h ago
 
-      // Compute strict 1-hour-ago ceiling floored to nearest 10-minute UTC boundary
       function getOneHourAgoCeilingMs() {
         const raw = Date.now() - ONE_HOUR_MS;
         return Math.floor(raw / TEN_MIN_MS) * TEN_MIN_MS;
@@ -812,9 +811,9 @@
         maxNativeZoom: 6,
         ext: 'png'
       };
-      let layerOpacity = 0.88;
+      let layerOpacity = 0.82;
       let showGrid = true;
-      let showCoast = true;
+      let showCoast = false;
       let gridIntervalMode = 'auto';
       let playTimer = null;
       let himawariLayer = null;
@@ -822,7 +821,7 @@
       let graticuleGroup = null;
       let useDefaultTimeFallback = false;
 
-      // Initialize Leaflet Map centered on Himawari-9 Nadir (140.7°E)
+      // Initialize Leaflet Map
       const map = L.map('map', {
         center: [5.0, 132.0],
         zoom: 3,
@@ -834,29 +833,23 @@
 
       L.control.zoom({ position: 'bottomleft' }).addTo(map);
 
-      // Dark Cartographic Base Layer (CartoDB Dark Matter No Labels)
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; OpenStreetMap &copy; CARTO | Imagery: NASA GIBS / JMA Himawari-9',
-        subdomains: 'abcd',
-        maxZoom: 18
+      // OpenStreetMap Base Layer
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors | Imagery: NASA GIBS / JMA Himawari-9',
+        maxZoom: 19
       }).addTo(map);
 
-      // NASA GIBS Reference Coastlines & Borders Overlay
-      function buildCoastOverlay() {
-        return L.tileLayer(
-          'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Coastlines_15m/default/GoogleMapsCompatible_Level13/{z}/{y}/{x}.png',
-          {
-            maxNativeZoom: 13,
-            maxZoom: 10,
-            opacity: 0.72,
-            zIndex: 450
-          }
-        );
-      }
+      // Optional NASA GIBS Coastlines Overlay
+      coastLayer = L.tileLayer(
+        'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Coastlines_15m/default/GoogleMapsCompatible_Level13/{z}/{y}/{x}.png',
+        {
+          maxNativeZoom: 13,
+          maxZoom: 10,
+          opacity: 0.72,
+          zIndex: 450
+        }
+      );
 
-      coastLayer = buildCoastOverlay().addTo(map);
-
-      // Build NASA GIBS Himawari-9 WMTS Tile URL
       function buildGibsTileUrl(band, timeIso) {
         const timeSegment = useDefaultTimeFallback ? 'default' : timeIso;
         return `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${band.id}/default/${timeSegment}/${band.matrix}/{z}/{y}/{x}.${band.ext}`;
@@ -870,7 +863,6 @@
         el._hideTimer = setTimeout(() => el.classList.remove('show'), 4200);
       }
 
-      // Probe central Himawari disk tile (z=2, y=1, x=3) so broken/un-ingested timestamps auto-recover
       function probeAndMountHimawariLayer(targetMs, attempt = 0) {
         const iso = formatGibsIsoUtc(targetMs);
         const testUrl = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${activeBand.id}/default/${iso}/${activeBand.matrix}/2/1/3.${activeBand.ext}`;
@@ -887,7 +879,6 @@
         };
 
         img.onerror = function () {
-          // Step back 10 minutes up to 6 times (1 extra hour) before falling back to GIBS 'default'
           if (attempt < 6) {
             const olderMs = targetMs - TEN_MIN_MS;
             probeAndMountHimawariLayer(olderMs, attempt + 1);
@@ -950,12 +941,11 @@
         const labelLon = Math.min(Math.max(bounds.getWest() + (bounds.getEast() - bounds.getWest()) * 0.04, -175), 175);
         const labelLat = Math.min(Math.max(bounds.getSouth() + (bounds.getNorth() - bounds.getSouth()) * 0.06, -80), 80);
 
-        // Parallels (Latitude)
         for (let lat = south; lat <= north; lat += step) {
           const isEquator = lat === 0;
           L.polyline([[lat, west], [lat, east]], {
-            color: isEquator ? 'rgba(253, 224, 71, 0.55)' : 'rgba(56, 189, 248, 0.28)',
-            weight: isEquator ? 1.4 : 0.9,
+            color: isEquator ? 'rgba(253, 224, 71, 0.8)' : 'rgba(56, 189, 248, 0.45)',
+            weight: isEquator ? 1.5 : 1.0,
             dashArray: isEquator ? null : '4, 4',
             interactive: false
           }).addTo(graticuleGroup);
@@ -972,13 +962,12 @@
           }).addTo(graticuleGroup);
         }
 
-        // Tropics (23.5°N / 23.5°S) when zoomed out
         if (step >= 5) {
           [-23.436, 23.436].forEach((tLat) => {
             if (tLat >= south && tLat <= north) {
               L.polyline([[tLat, west], [tLat, east]], {
-                color: 'rgba(251, 191, 36, 0.32)',
-                weight: 0.9,
+                color: 'rgba(251, 191, 36, 0.45)',
+                weight: 1.0,
                 dashArray: '2, 6',
                 interactive: false
               }).addTo(graticuleGroup);
@@ -986,13 +975,12 @@
           });
         }
 
-        // Meridians (Longitude)
         for (let lon = west; lon <= east; lon += step) {
           const normLon = ((lon + 540) % 360) - 180;
           const isIdl = Math.abs(normLon) === 180;
           L.polyline([[south, lon], [north, lon]], {
-            color: isIdl ? 'rgba(253, 224, 71, 0.55)' : 'rgba(56, 189, 248, 0.28)',
-            weight: isIdl ? 1.4 : 0.9,
+            color: isIdl ? 'rgba(253, 224, 71, 0.8)' : 'rgba(56, 189, 248, 0.45)',
+            weight: isIdl ? 1.5 : 1.0,
             dashArray: isIdl ? null : '4, 4',
             interactive: false
           }).addTo(graticuleGroup);
@@ -1009,11 +997,10 @@
           }).addTo(graticuleGroup);
         }
 
-        // Himawari-9 Sub-Satellite Nadir Meridian (140.7°E)
         if (140.7 >= west && 140.7 <= east) {
           L.polyline([[south, 140.7], [north, 140.7]], {
-            color: 'rgba(52, 211, 153, 0.45)',
-            weight: 1.2,
+            color: 'rgba(52, 211, 153, 0.7)',
+            weight: 1.3,
             dashArray: '6, 4',
             interactive: false
           }).addTo(graticuleGroup);
@@ -1022,7 +1009,7 @@
 
       map.on('moveend zoomend', () => {
         renderGraticule();
-        document.getElementById('zoom-readout').textContent = `ZOOM: ${map.getZoom()} | EPSG:3857 WMTS`;
+        document.getElementById('zoom-readout').textContent = `ZOOM: ${map.getZoom()} | BASE: OSM | EPSG:3857 WMTS`;
       });
 
       map.on('mousemove', (e) => {
@@ -1033,7 +1020,6 @@
         document.getElementById('cursor-coords').textContent = `LAT: ${latStr} | LON: ${lonStr}`;
       });
 
-      // Populate 10-minute UTC Slot Dropdown (disabling any slot newer than 1 hour ago)
       function populateSlotSelect() {
         const select = document.getElementById('utc-slot-select');
         const datePicker = document.getElementById('utc-date-picker');
@@ -1103,7 +1089,7 @@
         probeAndMountHimawariLayer(selectedMs);
       }
 
-      // Event Bindings: Menu Hide/Show
+      // Menu Hide/Show
       const menuBtn = document.getElementById('menu-toggle-btn');
       const menuBtnText = document.getElementById('menu-toggle-text');
       const menuBtnIcon = document.getElementById('menu-toggle-icon');
@@ -1116,7 +1102,6 @@
 
       menuBtn.addEventListener('click', toggleMasterMenu);
 
-      // Individual Panel Collapsing
       document.querySelectorAll('.collapse-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           const target = document.getElementById(btn.dataset.target);
@@ -1125,7 +1110,6 @@
         });
       });
 
-      // Spectral Band Switching
       document.querySelectorAll('.band-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           document.querySelectorAll('.band-btn').forEach((b) => b.classList.remove('active'));
@@ -1141,14 +1125,12 @@
         });
       });
 
-      // Opacity Slider
       document.getElementById('opacity-slider').addEventListener('input', (e) => {
         layerOpacity = Number(e.target.value) / 100;
         document.getElementById('opacity-val').textContent = `${e.target.value}%`;
         if (himawariLayer) himawariLayer.setOpacity(layerOpacity);
       });
 
-      // Grid & Coastline Toggles
       const gridBtn = document.getElementById('toggle-grid-btn');
       function toggleGrid() {
         showGrid = !showGrid;
@@ -1162,7 +1144,7 @@
       coastBtn.addEventListener('click', () => {
         showCoast = !showCoast;
         coastBtn.classList.toggle('active', showCoast);
-        coastBtn.textContent = `🗺️ Coastlines: ${showCoast ? 'ON' : 'OFF'}`;
+        coastBtn.textContent = `🗺️ GIBS Coastlines: ${showCoast ? 'ON' : 'OFF'}`;
         if (showCoast) {
           coastLayer.addTo(map);
         } else {
@@ -1175,7 +1157,6 @@
         renderGraticule();
       });
 
-      // Sector Quick Jumps
       document.querySelectorAll('.sector-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           map.flyTo([Number(btn.dataset.lat), Number(btn.dataset.lon)], Number(btn.dataset.zoom), {
@@ -1184,7 +1165,6 @@
         });
       });
 
-      // Temporal Controls
       document.getElementById('step-back-btn').addEventListener('click', () => {
         setTimestamp(selectedMs - TEN_MIN_MS);
       });
@@ -1219,7 +1199,6 @@
         setTimestamp(windowStartMs + idx * TEN_MIN_MS);
       });
 
-      // Animated Playback Loop (Strictly bounded up to 1 hour ago)
       const playBtn = document.getElementById('play-loop-btn');
       playBtn.addEventListener('click', () => {
         if (playTimer) {
@@ -1238,7 +1217,6 @@
         }, 1400);
       });
 
-      // Keyboard Shortcuts (H/M for Menu, G for Grid, Left/Right Arrows for Time)
       document.addEventListener('keydown', (e) => {
         if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
         const key = e.key.toLowerCase();
@@ -1253,7 +1231,6 @@
         }
       });
 
-      // Initial Boot
       syncTimeUI();
       renderGraticule();
       probeAndMountHimawariLayer(selectedMs);
